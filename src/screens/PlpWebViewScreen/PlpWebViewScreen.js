@@ -32,6 +32,7 @@ import {
   TENANT_DATA,
 } from '../../utils/Constants/app-constants';
 import Config from 'react-native-config';
+import { useWebViewOtpAutofill } from '../../otp/useWebViewOtpAutofill';
 import { useTranslation } from '../../context/LanguageContext';
 
 const PlpWebViewScreen = () => {
@@ -41,6 +42,7 @@ const PlpWebViewScreen = () => {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const webViewRef = useRef(null);
+  const handleOtpMessage = useWebViewOtpAutofill(webViewRef);
   const { t, setLanguage, language } = useTranslation();
   console.log("#### language", language);
 
@@ -422,6 +424,7 @@ const PlpWebViewScreen = () => {
   const handleWebViewMessage = async (event) => {
     try {
       const message = JSON.parse(event.nativeEvent.data);
+      if (handleOtpMessage(message)) return;
       console.log('Received from web:', message);
       
       if (message.type === 'ANDROID_APP_FLAG_SET') {
