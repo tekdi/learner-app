@@ -13,6 +13,7 @@ import globalStyles from '../../utils/Helper/Style';
 import { useTranslation } from '../../context/LanguageContext';
 import Config from 'react-native-config';
 import RNFS from 'react-native-fs';
+import { localizeQumlImages } from '../../utils/Helper/qumlOfflineImages';
 import { unzip } from 'react-native-zip-archive';
 import {
   hierarchyContent,
@@ -335,6 +336,8 @@ const DownloadModal = ({
                 count: questions.length,
               };
               let file_content = { result: question_result };
+              //download option/question images into the do_id folder for offline use
+              await localizeQumlImages(content_do_id, file_content, contentObj);
               await RNFS.writeFile(
                 streamingPath,
                 JSON.stringify(file_content),

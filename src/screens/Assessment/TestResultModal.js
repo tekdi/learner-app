@@ -15,12 +15,19 @@ import { useNavigation } from '@react-navigation/native';
 import GlobalText from '@components/GlobalText/GlobalText';
 import { removeData } from '../../utils/Helper/JSHelper';
 
-const TestResultModal = ({ modal, title, isRegistrationTest }) => {
+const TestResultModal = ({
+  modal,
+  title,
+  isRegistrationTest,
+  isFromCourse,
+}) => {
   const { t } = useTranslation();
   const navigation = useNavigation();
 
   const closeModal = async () => {
-    if (isRegistrationTest) {
+    //opened from course / unit view: return to that screen instead of
+    //redirecting to the My Class assessment list
+    if (isRegistrationTest || isFromCourse) {
       navigation.goBack();
       return;
     }
@@ -153,6 +160,7 @@ TestResultModal.propTypes = {
   modal: PropTypes.any,
   title: PropTypes.any,
   isRegistrationTest: PropTypes.bool,
+  isFromCourse: PropTypes.bool,
 };
 
 export default TestResultModal;
