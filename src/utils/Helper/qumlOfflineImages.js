@@ -13,14 +13,23 @@ import RNFS from 'react-native-fs';
 //
 // A localhost URL is stored instead of a file:// path because the iOS
 // container path can change across app updates.
+//
+// Images pasted into the editor arrive inline as
+// <img src="data:image/png;base64,...">. A few of those can push the question
+// set past 2 MB, and Android's AsyncStorage (SQLite) then fails to read the
+// stored object back ("Row too big to fit into CursorWindow"), so the
+// assessment never shows as downloaded. They are written to the same images
+// folder and replaced with local URLs, which keeps the stored object small.
 
 // Bump when the localisation logic changes so stored assessments are redone.
-export const QUML_OFFLINE_IMAGES_VERSION = 1;
+export const QUML_OFFLINE_IMAGES_VERSION = 2;
 export const QUML_LOCAL_SERVER_URL = 'http://localhost:8080';
 
 const IMAGE_FOLDER = 'images';
 const CONCURRENCY = 4;
 const IMG_SRC_REGEX = /(<img\b[^>]*?\bsrc\s*=\s*)(["'])(https?:\/\/[^"']+)\2/gi;
+const DATA_IMG_SRC_REGEX =
+  /(<img\b[^>]*?\bsrc\s*=\s*)(["'])(data:image\/[a-z0-9.+-]+;base64,[^"']+)\2/gi;
 
 const isRemoteUrl = (url) =>
   typeof url === 'string' &&
@@ -95,6 +104,38 @@ const fileNameFor = (url) => {
   return `${hashString(url)}_${name || 'image'}${ext}`;
 };
 
+// Extension from the decoded bytes: the declared type is not reliable
+// (JPEGs are often labelled image/png).
+const dataUriExtension = (base64) => {
+  if (base64.startsWith('/9j/')) return '.jpg';
+  if (base64.startsWith('iVBOR')) return '.png';
+  if (base64.startsWith('R0lG')) return '.gif';
+  if (base64.startsWith('UklG')) return '.webp';
+  if (base64.startsWith('PHN2') || base64.startsWith('PD94')) return '.svg';
+  return '.png';
+};
+
+const dataUriPayload = (dataUri) =>
+  dataUri.substring(dataUri.indexOf(',') + 1).replace(/\s/g, '');
+
+const dataUriFileName = (dataUri) => {
+  const base64 = dataUriPayload(dataUri);
+  return `inline_${hashString(dataUri)}_${base64.length.toString(36)}${dataUriExtension(base64)}`;
+};
+
+const writeDataUri = async (dataUri, toFile) => {
+  try {
+    if (await RNFS.exists(toFile)) {
+      return true;
+    }
+    await RNFS.writeFile(toFile, dataUriPayload(dataUri), 'base64');
+    return true;
+  } catch (error) {
+    console.log('quml inline image write error', toFile, error?.message);
+    return false;
+  }
+};
+
 const downloadOnce = async (fromUrl, toFile) => {
   const tempFile = `${toFile}.part`;
   try {
@@ -132,10 +173,10 @@ const downloadImage = async (url, toFile) => {
 };
 
 /**
- * Downloads every remote image referenced by the given QuML objects into
- * DocumentDirectoryPath/<doId>/images and rewrites the objects in place to use
- * the local copies. Images that fail to download keep their remote URL so the
- * assessment still works online.
+ * Downloads every remote image, and writes every inline base64 image,
+ * referenced by the given QuML objects into DocumentDirectoryPath/<doId>/images
+ * and rewrites the objects in place to use the local copies. Images that fail
+ * keep their original src so the assessment still works online.
  *
  * Sets contentObj.offlineImagesVersion when every image is available locally,
  * so StandAlonePlayer knows not to retry.
@@ -154,8 +195,9 @@ export const localizeQumlImages = async (
 ) => {
   const targets = [fileContent, contentObj].filter(Boolean);
 
-  // 1. collect remote image URLs
+  // 1. collect remote image URLs and inline (data URI) images
   const urls = new Set();
+  const dataUris = new Set();
   targets.forEach((target) =>
     walk(
       target,
@@ -173,6 +215,12 @@ export const localizeQumlImages = async (
             }
             return match;
           });
+          if (value.indexOf('data:image/') !== -1) {
+            value.replace(DATA_IMG_SRC_REGEX, (match, prefix, quote, uri) => {
+              dataUris.add(uri);
+              return match;
+            });
+          }
         }
         return value;
       }
@@ -183,10 +231,24 @@ export const localizeQumlImages = async (
   const failed = [];
   const localUrls = {};
 
-  // 2. download with limited concurrency
-  if (list.length > 0) {
+  const dataList = Array.from(dataUris);
+  const localDataUris = new Map();
+
+  if (list.length > 0 || dataList.length > 0) {
     const imageDir = `${RNFS.DocumentDirectoryPath}/${doId}/${IMAGE_FOLDER}`;
     await RNFS.mkdir(imageDir);
+
+    // 2a. write inline images to files (no network needed)
+    for (const uri of dataList) {
+      const fileName = dataUriFileName(uri);
+      if (await writeDataUri(uri, `${imageDir}/${fileName}`)) {
+        localDataUris.set(uri, `/${doId}/${IMAGE_FOLDER}/${fileName}`);
+      } else {
+        failed.push('inline image');
+      }
+    }
+
+    // 2b. download remote images with limited concurrency
     let next = 0;
     let done = 0;
     const worker = async () => {
@@ -219,14 +281,26 @@ export const localizeQumlImages = async (
             node.src = localUrls[url];
           }
         },
-        (value) =>
-          value.indexOf('<img') === -1
-            ? value
-            : value.replace(IMG_SRC_REGEX, (match, prefix, quote, url) =>
-                localUrls[url]
-                  ? `${prefix}${quote}${QUML_LOCAL_SERVER_URL}${localUrls[url]}${quote}`
+        (value) => {
+          if (value.indexOf('<img') === -1) {
+            return value;
+          }
+          let next = value.replace(IMG_SRC_REGEX, (match, prefix, quote, url) =>
+            localUrls[url]
+              ? `${prefix}${quote}${QUML_LOCAL_SERVER_URL}${localUrls[url]}${quote}`
+              : match
+          );
+          if (localDataUris.size > 0 && next.indexOf('data:image/') !== -1) {
+            next = next.replace(
+              DATA_IMG_SRC_REGEX,
+              (match, prefix, quote, uri) =>
+                localDataUris.has(uri)
+                  ? `${prefix}${quote}${QUML_LOCAL_SERVER_URL}${localDataUris.get(uri)}${quote}`
                   : match
-              )
+            );
+          }
+          return next;
+        }
       )
     );
   }
@@ -235,7 +309,9 @@ export const localizeQumlImages = async (
     contentObj.offlineImagesVersion = QUML_OFFLINE_IMAGES_VERSION;
   }
   if (failed.length > 0) {
-    console.log(`quml ${doId}: ${failed.length}/${list.length} images not saved offline`);
+    console.log(
+      `quml ${doId}: ${failed.length}/${list.length + dataList.length} images not saved offline`
+    );
   }
-  return { total: list.length, failed };
+  return { total: list.length + dataList.length, failed };
 };
