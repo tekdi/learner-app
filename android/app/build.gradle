@@ -167,6 +167,9 @@ dependencies {
     implementation("com.facebook.fresco:animated-gif:2.0.0")
     //gif image show end
 
+    // OTP autofill: SMS User Consent API (no SMS permission needed)
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
+
      //bug build error fix for target sdk 35 version error
     configurations.all {
         resolutionStrategy {

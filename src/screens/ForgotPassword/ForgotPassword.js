@@ -23,6 +23,7 @@ import GlobalText from '@components/GlobalText/GlobalText';
 import WebView from 'react-native-webview';
 import Config from 'react-native-config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useWebViewOtpAutofill } from '../../otp/useWebViewOtpAutofill';
 
 const ForgotPassword = ({ route }) => {
   const { enableLogin } = route.params;
@@ -36,6 +37,17 @@ const ForgotPassword = ({ route }) => {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const webViewRef = useRef(null);
+  const handleOtpMessage = useWebViewOtpAutofill(webViewRef);
+
+  // The web page sends OTP_LISTEN_START / OTP_LISTEN_STOP; also makes
+  // window.ReactNativeWebView available to the page.
+  const handleWebViewMessage = (event) => {
+    try {
+      handleOtpMessage(JSON.parse(event.nativeEvent.data));
+    } catch (e) {
+      console.log('ForgotPassword: ignored WebView message', e);
+    }
+  };
   // const [injectedJS, setinjectedJs] = useState();
     const forgetPassUrl = Config.NEXT_FORGET_PASSWORD_URL ;
   
@@ -246,6 +258,7 @@ const ForgotPassword = ({ route }) => {
         ref={webViewRef}
         style={styles.webview}
         injectedJavaScript={injectedJS}
+        onMessage={handleWebViewMessage}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         scalesPageToFit={true}
