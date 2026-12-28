@@ -45,7 +45,6 @@ const requestNewTokens = async (): Promise<RefreshResult> => {
     if (result?.data?.result?.refresh_token) {
       await AsyncStorage.setItem('refreshToken', result.data.result.refresh_token)
     }
-    console.log("check refreshtoken",JSON.stringify(result?.data?.result));
     return { accessToken: access_token, rejected: false }
   } catch (e: any) {
     const status = e?.response?.status

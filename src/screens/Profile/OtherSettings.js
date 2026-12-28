@@ -260,7 +260,42 @@ const OtherSettings = ({ route }) => {
               </View>
             </TouchableOpacity>
           )}
-{/* 
+
+          <TouchableOpacity
+            style={[globalStyles.flexrow, styles.borderColor]}
+            onPress={() => {
+              // Support Request is served by the learner web app in a WebView, same as
+              // Edit Profile. If the web URL is not configured for this build, fall back
+              // to the older JotForm support form rather than dead-ending.
+              if (Config.LEARNER_PLP_LINK) {
+                navigation.navigate('SupportRequestWebViewScreen');
+              } else {
+                navigation.navigate('SupportRequest');
+              }
+            }}
+          >
+            <View
+              style={[
+                globalStyles.flexrow,
+                { justifyContent: 'space-between', width: '100%' },
+              ]}
+            >
+              <GlobalText
+                style={[globalStyles.h6, { color: '#4D4639' }]}
+                numberOfLines={2}
+                ellipsizeMode="tail"
+              >
+                {t('support_request')}
+              </GlobalText>
+              <Icon
+                name="angle-right"
+                style={{ marginHorizontal: 10 }}
+                color={'#000'}
+                size={30}
+              />
+            </View>
+          </TouchableOpacity>
+{/*
           <TouchableOpacity
             style={[globalStyles.flexrow, styles.borderColor]}
             onPress={() => {
@@ -340,8 +375,14 @@ const OtherSettings = ({ route }) => {
               />
             </View>
           </TouchableOpacity>
+          {/* Last visible row in the card now that Contact Us is hidden, hence no
+              bottom divider. */}
           <TouchableOpacity
-            style={[globalStyles.flexrow, styles.borderColor]}
+            style={[
+              globalStyles.flexrow,
+              styles.borderColor,
+              { borderBottomWidth: 0 },
+            ]}
             onPress={() => {
               setModalVisible(true);
             }}
@@ -367,6 +408,10 @@ const OtherSettings = ({ route }) => {
               />
             </View>
           </TouchableOpacity>
+          {/* Contact Us (the older JotForm support form) is hidden — the Support Request
+              row above replaces it with the web support desk. The 'SupportRequest' route
+              itself stays registered: that row still falls back to it when
+              LEARNER_PLP_LINK is not configured for a build.
           <TouchableOpacity
             style={[
               globalStyles.flexrow,
@@ -397,7 +442,7 @@ const OtherSettings = ({ route }) => {
                 size={30}
               />
             </View>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
         <TouchableOpacity
           style={[globalStyles.flexrow, styles.logout]}

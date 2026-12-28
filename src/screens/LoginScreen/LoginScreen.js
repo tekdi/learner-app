@@ -471,6 +471,7 @@ import {
   TENANT_DATA,
 } from '../../utils/Constants/app-constants';
 import Config from 'react-native-config';
+import { useWebViewOtpAutofill } from '../../otp/useWebViewOtpAutofill';
 
 const LoginScreen = () => {
   console.log('#### LoginScreen url', url);
@@ -480,6 +481,7 @@ const LoginScreen = () => {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const webViewRef = useRef(null);
+  const handleOtpMessage = useWebViewOtpAutofill(webViewRef);
   const url =  `${Config.LEARNER_PLP_LINK}/login`
 
   // Handle hardware back button
@@ -840,6 +842,7 @@ const LoginScreen = () => {
   const handleWebViewMessage = async (event) => {
     try {
       const message = JSON.parse(event.nativeEvent.data);
+      if (handleOtpMessage(message)) return;
       console.log('Received from web:', message);
 
       if (message.type === 'ANDROID_APP_FLAG_SET') {

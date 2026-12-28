@@ -41,6 +41,11 @@ import {
 } from './data';
 import { getData, removeData, storeData } from '../../../utils/Helper/JSHelper';
 import RNFS from 'react-native-fs';
+import {
+  localizeQumlImages,
+  QUML_OFFLINE_IMAGES_VERSION,
+} from '../../../utils/Helper/qumlOfflineImages';
+import NetInfo from '@react-native-community/netinfo';
 import { unzip } from 'react-native-zip-archive';
 import Config from 'react-native-config';
 
@@ -907,6 +912,33 @@ const StandAlonePlayer = ({ route }) => {
                 JSON.stringify(file_content)
               );
               //console.log('file_content', file_content);
+              //backfill offline images for assessments downloaded before
+              //image support, or whose images failed to download earlier
+              if (
+                contentObj?.offlineImagesVersion !==
+                QUML_OFFLINE_IMAGES_VERSION
+              ) {
+                try {
+                  const netState = await NetInfo.fetch();
+                  if (netState?.isConnected) {
+                    set_loading_text('Downloading images...');
+                    await localizeQumlImages(
+                      content_do_id,
+                      file_content,
+                      contentObj
+                    );
+                    await RNFS.writeFile(
+                      streamingPath,
+                      JSON.stringify(file_content),
+                      'utf8'
+                    );
+                    await storeData(content_do_id, contentObj, 'json');
+                  }
+                } catch (imageError) {
+                  //keep playing with remote image urls
+                  console.log('quml offline image backfill failed', imageError);
+                }
+              }
               questionsData.questions_data = file_content;
               qumlPlayerConfig.metadata = contentObj;
               //set user id and full name
@@ -1592,6 +1624,9 @@ fetch(
                 count: questions.length,
               };
               let file_content = { result: question_result };
+              set_loading_text('Downloading images...');
+              //download option/question images into the do_id folder for offline use
+              await localizeQumlImages(content_do_id, file_content, contentObj);
               set_loading_text('Creating File...');
               await RNFS.writeFile(
                 streamingPath,
@@ -2318,7 +2353,13 @@ fetch(
             allowFileAccessFromFileURLs={true}
           />
         )}
-        <TestResultModal modal={modal} title={title} isRegistrationTest={isRegistrationTest} />
+        <TestResultModal
+          modal={modal}
+          title={title}
+          isRegistrationTest={isRegistrationTest}
+          //course/unit entry points pass course_id; assessment list does not
+          isFromCourse={!!course_id}
+        />
         {alertModal && <MimeAlertModal textTitle={errorDetail} />}
       </View>
     </>
