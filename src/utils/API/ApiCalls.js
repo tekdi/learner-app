@@ -1,6 +1,7 @@
 import EndUrls from './EndUrls';
 import axios from 'axios';
 import { sanitizeContentObject } from './sanitizeContent';
+import { stripUnsharableImages } from './submissionImages';
 import uuid from 'react-native-uuid';
 import {
   getApiResponse,
@@ -11,6 +12,9 @@ import {
 import { getDataFromStorage, getTentantId } from '../JsHelper/Helper';
 //for react native config env : dev uat prod
 import Config from 'react-native-config';
+
+//a stalled sync request must not hold up the shared sync queue forever
+const SYNC_TIMEOUT_MS = 60000;
 
 const getHeaders = async () => {
   const token = await getDataFromStorage('Accesstoken');
@@ -290,7 +294,9 @@ export const assessmentTracking = async (
       unitId: unitId,
       contentId: identifierWithoutImg,
       attemptId: attemptId,
-      assessmentSummary: scoreDetailsString,
+      //base64 images exceed the API's 100 KB limit (413) and localhost image
+      //links only work on this device
+      assessmentSummary: stripUnsharableImages(scoreDetails),
       totalMaxScore: maxScore || 0,
       totalScore: totalScore || 0,
       lastAttemptedOn: lastAttemptedOn,
@@ -300,6 +306,7 @@ export const assessmentTracking = async (
     let api_response = null;
     let config = {
       method: 'post',
+      timeout: SYNC_TIMEOUT_MS,
       maxBodyLength: Infinity,
       url: url,
       headers: headers || {},
@@ -359,6 +366,7 @@ export const telemetryTracking = async (telemetryObject) => {
 
     let config = {
       method: 'post',
+      timeout: SYNC_TIMEOUT_MS,
       maxBodyLength: Infinity,
       url: url,
       headers: {
