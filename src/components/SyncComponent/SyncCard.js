@@ -32,6 +32,7 @@ import {
 } from '@react-navigation/native';
 
 import GlobalText from "@components/GlobalText/GlobalText";
+import { runExclusive } from './syncQueue';
 
 const SyncCard = ({ doneSync }) => {
   const { t } = useTranslation();
@@ -119,195 +120,203 @@ const SyncCard = ({ doneSync }) => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       try {
-        // Simulate data sync process
-        //get sync pending
         const user_id = await getDataFromStorage('userId');
-        let result_sync_offline = await getSyncAsessmentOffline(user_id);
-        let result_sync_offline_telemetry = await getSyncTelemetryOffline(
-          user_id
-        );
-        let result_sync_offline_tracking = await getSyncTrackingOffline(
-          user_id
-        );
-        // console.log('result_sync_offline', result_sync_offline);
-        // console.log(
-        //   'result_sync_offline_telemetry',
-        //   result_sync_offline_telemetry
-        // );
-        // console.log(
-        //   'result_sync_offline_tracking',
-        //   result_sync_offline_tracking
-        // );
-        if (
-          (result_sync_offline && !isProgress) ||
-          (result_sync_offline_telemetry && !isProgress) ||
-          (result_sync_offline_tracking && !isProgress)
-        ) {
-          if (result_sync_offline) {
-            setIsSyncPending(true);
-            setIsProgress(true);
-            setSyncCall('Assessments');
-            //sync data to online
-            let isError = false;
-            // console.log('result_sync_offline', result_sync_offline.length);
-            for (let i = 0; i < result_sync_offline.length; i++) {
-              let assessment_result = result_sync_offline[i];
-              try {
-                let payload = JSON.parse(assessment_result?.payload);
-                let create_assessment = await assessmentTracking(
-                  payload?.scoreDetails,
-                  payload?.identifierWithoutImg,
-                  payload?.maxScore,
-                  payload?.seconds,
-                  payload?.userId,
-                  payload?.lastAttemptedOn,
-                  payload?.courseId,
-                  payload?.unitId
-                );
-                if (
-                  create_assessment &&
-                  create_assessment?.response?.responseCode == 201
-                ) {
-                  //success
-                  console.log('create_assessment', create_assessment);
-                  //delete from storage
-                  await deleteAsessmentOffline(
-                    assessment_result?.user_id,
-                    assessment_result?.content_id
-                  );
-                } else {
-                  isError = true;
-                }
-              } catch (e) {
-                //console.log('error in result_sync_offline ', e);
-              }
-            }
-            //setIsSyncPending(false);
-            //setIsProgress(false);
-            if (!isError && doneSync) {
-              doneSync(); //call back function
-            }
-          }
-          if (result_sync_offline_telemetry) {
-            //telemetry offline data sync
-            setIsSyncPending(true);
-            setIsProgress(true);
-            setSyncCall('telemetry');
-            let isError = false;
-            // console.log(
-            //   'result_sync_offline_telemetry',
-            //   result_sync_offline_telemetry.length
-            // );
-            for (let i = 0; i < result_sync_offline_telemetry.length; i++) {
-              let telemetry_result = result_sync_offline_telemetry[i];
-              try {
-                let telemetry_object = JSON.parse(
-                  telemetry_result?.telemetry_object
-                );
-
-                let create_telemetry = await telemetryTracking(
-                  telemetry_object
-                );
-                if (
-                  create_telemetry &&
-                  create_telemetry?.response?.responseCode == 'SUCCESS'
-                ) {
-                  //success
-                  //console.log('create_telemetry', create_telemetry);
-                  //delete from storage
-                  await deleteTelemetryOffline(telemetry_result?.id);
-                } else {
-                  isError = true;
-                }
-              } catch (e) {
-                //console.log('error in result_sync_offline_telemetry ', e);
-              }
-            }
-            //setIsSyncPending(false);
-            //setIsProgress(false);
-            if (!isError && doneSync) {
-              //doneSync(); //call back function
-            }
-          }
-          /*if (result_sync_offline_tracking) {
-            setIsSyncPending(true);
-            setIsProgress(true);
-            setSyncCall('tracking');
-            //sync data to online
-            let isError = false;
-            // console.log(
-            //   'result_sync_offline_tracking',
-            //   result_sync_offline_tracking.length
-            // );
-            for (let i = 0; i < result_sync_offline_tracking.length; i++) {
-              let cntent_tracking = result_sync_offline_tracking[i];
-              try {
-                let detailsObject = JSON.parse(cntent_tracking?.detailsObject);
-                let create_tracking = await contentTracking(
-                  cntent_tracking?.user_id,
-                  cntent_tracking?.course_id,
-                  cntent_tracking?.content_id,
-                  cntent_tracking?.content_type,
-                  cntent_tracking?.content_mime,
-                  cntent_tracking?.lastAccessOn,
-                  detailsObject,
-                  cntent_tracking?.unit_id
-                );
-                if (
-                  create_tracking &&
-                  create_tracking?.response?.responseCode == 201
-                ) {
-                  //success
-                  //console.log('create_tracking', create_tracking);
-                  //delete from storage
-                  await deleteTrackingOffline(cntent_tracking?.id);
-                } else {
-                  isError = true;
-                }
-              } catch (e) {
-                //console.log('error in result_sync_offline ', e);
-              }
-            }
-            //setIsSyncPending(false);
-            //setIsProgress(false);
-            if (!isError && doneSync) {
-              //doneSync(); //call back function
-            }
-          }*/
-        } else {
-          setIsSyncPending(false);
-          setIsProgress(false);
-        }
-
-        //check sync all or not
-        result_sync_offline = await getSyncAsessmentOffline(user_id);
-        result_sync_offline_telemetry = await getSyncTelemetryOffline(user_id);
-        result_sync_offline_tracking = await getSyncTrackingOffline(user_id);
-        // console.log('result_sync_offline', result_sync_offline);
-        // console.log(
-        //   'result_sync_offline_telemetry',
-        //   result_sync_offline_telemetry
-        // );
-        // console.log(
-        //   'result_sync_offline_tracking',
-        //   result_sync_offline_tracking
-        // );
-        if (
-          (result_sync_offline && !isProgress) ||
-          (result_sync_offline_telemetry && !isProgress) ||
-          (result_sync_offline_tracking && !isProgress)
-        ) {
-          await performDataSync();
-        } else {
-          setIsSyncPending(false);
-          setIsProgress(false);
-        }
-        // console.log('Data synced successfully.');
+        const pendingBefore = await getSyncAsessmentOffline(user_id);
+        //one sync at a time across all mounted cards, see syncQueue.js
+        await runExclusive(() => syncPendingData(user_id, pendingBefore));
       } catch (error) {
         console.error('Data sync failed:', error);
       }
       isFirstRender.current = true;
     }
+  };
+
+  const syncPendingData = async (user_id, pendingBefore) => {
+    //read again: another card may have synced while this one waited
+    let result_sync_offline = await getSyncAsessmentOffline(user_id);
+    if (pendingBefore && !result_sync_offline && doneSync) {
+      doneSync(); //another card synced the results, refresh this screen too
+    }
+    let result_sync_offline_telemetry = await getSyncTelemetryOffline(
+      user_id
+    );
+    let result_sync_offline_tracking = await getSyncTrackingOffline(
+      user_id
+    );
+    // console.log('result_sync_offline', result_sync_offline);
+    // console.log(
+    //   'result_sync_offline_telemetry',
+    //   result_sync_offline_telemetry
+    // );
+    // console.log(
+    //   'result_sync_offline_tracking',
+    //   result_sync_offline_tracking
+    // );
+    if (
+      (result_sync_offline && !isProgress) ||
+      (result_sync_offline_telemetry && !isProgress) ||
+      (result_sync_offline_tracking && !isProgress)
+    ) {
+      if (result_sync_offline) {
+        setIsSyncPending(true);
+        setIsProgress(true);
+        setSyncCall('Assessments');
+        //sync data to online
+        let isError = false;
+        // console.log('result_sync_offline', result_sync_offline.length);
+        for (let i = 0; i < result_sync_offline.length; i++) {
+          let assessment_result = result_sync_offline[i];
+          try {
+            let payload = JSON.parse(assessment_result?.payload);
+            let create_assessment = await assessmentTracking(
+              payload?.scoreDetails,
+              payload?.identifierWithoutImg,
+              payload?.maxScore,
+              payload?.seconds,
+              payload?.userId,
+              payload?.lastAttemptedOn,
+              payload?.courseId,
+              payload?.unitId
+            );
+            if (
+              create_assessment &&
+              create_assessment?.response?.responseCode == 201
+            ) {
+              //success
+              console.log('create_assessment', create_assessment);
+              //delete from storage
+              await deleteAsessmentOffline(
+                assessment_result?.user_id,
+                assessment_result?.content_id
+              );
+            } else {
+              isError = true;
+            }
+          } catch (e) {
+            //console.log('error in result_sync_offline ', e);
+          }
+        }
+        //setIsSyncPending(false);
+        //setIsProgress(false);
+        if (!isError && doneSync) {
+          doneSync(); //call back function
+        }
+      }
+      if (result_sync_offline_telemetry) {
+        //telemetry offline data sync
+        setIsSyncPending(true);
+        setIsProgress(true);
+        setSyncCall('telemetry');
+        let isError = false;
+        // console.log(
+        //   'result_sync_offline_telemetry',
+        //   result_sync_offline_telemetry.length
+        // );
+        for (let i = 0; i < result_sync_offline_telemetry.length; i++) {
+          let telemetry_result = result_sync_offline_telemetry[i];
+          try {
+            let telemetry_object = JSON.parse(
+              telemetry_result?.telemetry_object
+            );
+
+            let create_telemetry = await telemetryTracking(
+              telemetry_object
+            );
+            if (
+              create_telemetry &&
+              create_telemetry?.response?.responseCode == 'SUCCESS'
+            ) {
+              //success
+              //console.log('create_telemetry', create_telemetry);
+              //delete from storage
+              await deleteTelemetryOffline(telemetry_result?.id);
+            } else {
+              isError = true;
+            }
+          } catch (e) {
+            //console.log('error in result_sync_offline_telemetry ', e);
+          }
+        }
+        //setIsSyncPending(false);
+        //setIsProgress(false);
+        if (!isError && doneSync) {
+          //doneSync(); //call back function
+        }
+      }
+      /*if (result_sync_offline_tracking) {
+        setIsSyncPending(true);
+        setIsProgress(true);
+        setSyncCall('tracking');
+        //sync data to online
+        let isError = false;
+        // console.log(
+        //   'result_sync_offline_tracking',
+        //   result_sync_offline_tracking.length
+        // );
+        for (let i = 0; i < result_sync_offline_tracking.length; i++) {
+          let cntent_tracking = result_sync_offline_tracking[i];
+          try {
+            let detailsObject = JSON.parse(cntent_tracking?.detailsObject);
+            let create_tracking = await contentTracking(
+              cntent_tracking?.user_id,
+              cntent_tracking?.course_id,
+              cntent_tracking?.content_id,
+              cntent_tracking?.content_type,
+              cntent_tracking?.content_mime,
+              cntent_tracking?.lastAccessOn,
+              detailsObject,
+              cntent_tracking?.unit_id
+            );
+            if (
+              create_tracking &&
+              create_tracking?.response?.responseCode == 201
+            ) {
+              //success
+              //console.log('create_tracking', create_tracking);
+              //delete from storage
+              await deleteTrackingOffline(cntent_tracking?.id);
+            } else {
+              isError = true;
+            }
+          } catch (e) {
+            //console.log('error in result_sync_offline ', e);
+          }
+        }
+        //setIsSyncPending(false);
+        //setIsProgress(false);
+        if (!isError && doneSync) {
+          //doneSync(); //call back function
+        }
+      }*/
+    } else {
+      setIsSyncPending(false);
+      setIsProgress(false);
+    }
+
+    //check sync all or not
+    result_sync_offline = await getSyncAsessmentOffline(user_id);
+    result_sync_offline_telemetry = await getSyncTelemetryOffline(user_id);
+    result_sync_offline_tracking = await getSyncTrackingOffline(user_id);
+    // console.log('result_sync_offline', result_sync_offline);
+    // console.log(
+    //   'result_sync_offline_telemetry',
+    //   result_sync_offline_telemetry
+    // );
+    // console.log(
+    //   'result_sync_offline_tracking',
+    //   result_sync_offline_tracking
+    // );
+    if (
+      (result_sync_offline && !isProgress) ||
+      (result_sync_offline_telemetry && !isProgress) ||
+      (result_sync_offline_tracking && !isProgress)
+    ) {
+      //still pending: keep the banner, retried on next focus / reconnect
+    } else {
+      setIsSyncPending(false);
+      setIsProgress(false);
+    }
+    // console.log('Data synced successfully.');
   };
 
   const startSync = async () => {

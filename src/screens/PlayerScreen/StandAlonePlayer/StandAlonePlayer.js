@@ -44,7 +44,9 @@ import RNFS from 'react-native-fs';
 import {
   localizeQumlImages,
   QUML_OFFLINE_IMAGES_VERSION,
+  readOriginalImageUrls,
 } from '../../../utils/Helper/qumlOfflineImages';
+import { restoreImageUrls } from '../../../utils/API/submissionImages';
 import NetInfo from '@react-native-community/netinfo';
 import { unzip } from 'react-native-zip-archive';
 import Config from 'react-native-config';
@@ -799,16 +801,25 @@ const StandAlonePlayer = ({ route }) => {
           // let userId = 'fb6b2e58-0f14-4d4f-90e4-bae092e7a951';
           let lastAttemptedOn = new Date().toISOString();
 
-          const savePromise = assessmentTracking(
-            scoreDetails,
-            identifierWithoutImg,
-            maxScore,
-            seconds,
-            userId,
-            lastAttemptedOn,
-            courseId,
-            unitId
-          );
+          //the url restore runs inside the promise so that closing the player
+          //still waits for the whole save
+          const savePromise = (async () => {
+            //local offline image links -> original S3/CDN urls
+            scoreDetails = restoreImageUrls(
+              scoreDetails,
+              await readOriginalImageUrls(content_do_id)
+            );
+            return assessmentTracking(
+              scoreDetails,
+              identifierWithoutImg,
+              maxScore,
+              seconds,
+              userId,
+              lastAttemptedOn,
+              courseId,
+              unitId
+            );
+          })();
           pendingAttemptSaveRef.current = savePromise;
           let create_assessment;
           try {

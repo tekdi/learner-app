@@ -10,6 +10,8 @@ import RNFS from 'react-native-fs';
 //
 //   DocumentDirectoryPath/<do_id>/<do_id>.json     questions (rewritten)
 //   DocumentDirectoryPath/<do_id>/images/<file>    downloaded images
+//   DocumentDirectoryPath/<do_id>/images/original-urls.json
+//                                                  local path -> original URL
 //
 // A localhost URL is stored instead of a file:// path because the iOS
 // container path can change across app updates.
@@ -26,6 +28,7 @@ export const QUML_OFFLINE_IMAGES_VERSION = 2;
 export const QUML_LOCAL_SERVER_URL = 'http://localhost:8080';
 
 const IMAGE_FOLDER = 'images';
+const ORIGINAL_URLS_FILE = 'original-urls.json';
 const CONCURRENCY = 4;
 const IMG_SRC_REGEX = /(<img\b[^>]*?\bsrc\s*=\s*)(["'])(https?:\/\/[^"']+)\2/gi;
 const DATA_IMG_SRC_REGEX =
@@ -172,6 +175,43 @@ const downloadImage = async (url, toFile) => {
   return (await downloadOnce(fromUrl, toFile)) || downloadOnce(fromUrl, toFile);
 };
 
+const originalUrlsPath = (doId) =>
+  `${RNFS.DocumentDirectoryPath}/${doId}/${IMAGE_FOLDER}/${ORIGINAL_URLS_FILE}`;
+
+/**
+ * Map of local image path ("/<do_id>/images/<file>") to the URL it was
+ * downloaded from. Used to put the public URLs back before a result is
+ * submitted. Empty when the assessment was saved before this map existed.
+ */
+export const readOriginalImageUrls = async (doId) => {
+  try {
+    const path = originalUrlsPath(doId);
+    if (await RNFS.exists(path)) {
+      return JSON.parse(await RNFS.readFile(path, 'utf8')) || {};
+    }
+  } catch (error) {
+    console.log('quml original image urls read error', doId, error?.message);
+  }
+  return {};
+};
+
+const saveOriginalImageUrls = async (doId, localUrls) => {
+  try {
+    // merge: a retry only sees the images that failed the first time
+    const originals = await readOriginalImageUrls(doId);
+    Object.keys(localUrls).forEach((url) => {
+      originals[localUrls[url]] = url;
+    });
+    await RNFS.writeFile(
+      originalUrlsPath(doId),
+      JSON.stringify(originals),
+      'utf8'
+    );
+  } catch (error) {
+    console.log('quml original image urls write error', doId, error?.message);
+  }
+};
+
 /**
  * Downloads every remote image, and writes every inline base64 image,
  * referenced by the given QuML objects into DocumentDirectoryPath/<doId>/images
@@ -269,6 +309,10 @@ export const localizeQumlImages = async (
     await Promise.all(
       Array.from({ length: Math.min(CONCURRENCY, list.length) }, worker)
     );
+
+    if (Object.keys(localUrls).length > 0) {
+      await saveOriginalImageUrls(doId, localUrls);
+    }
 
     // 3. rewrite references to the local copies
     targets.forEach((target) =>
